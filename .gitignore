@@ -1,0 +1,6 @@
+# Never commit NMR data files (upload-only by design)
+*.jdx
+*.dx
+*.jcamp
+*.fid
+data/

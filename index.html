@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spinny Loops</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>Spinny Loops</h1>
+    <p class="tagline">A groovebox made from NMR free induction decays.</p>
+  </header>
+
+  <main>
+    <section id="loader" class="panel">
+      <h2>Samples</h2>
+      <label class="dropzone" id="dropzone">
+        <input type="file" id="file-input" accept=".jdx,.dx,.jcamp,.txt" multiple hidden>
+        Drop JCAMP-DX FID files here, or click to choose.
+        <small>Files are read locally in your browser and never uploaded.</small>
+      </label>
+      <ul id="sample-list"></ul>
+    </section>
+
+    <section id="transport" class="panel">
+      <button id="play">Play</button>
+      <label>BPM <input type="number" id="bpm" value="120" min="40" max="240"></label>
+    </section>
+
+    <section id="drums" class="panel">
+      <h2>Drums</h2>
+      <div id="drum-grid"><!-- built by sequencer.js --></div>
+    </section>
+
+    <section id="keys" class="panel">
+      <h2>Keys</h2>
+      <div id="key-rows"><!-- 2-3 melodic rows, TBD --></div>
+    </section>
+  </main>
+
+  <!-- Plain classic scripts (no modules) so index.html also works when double-clicked. -->
+  <script src="js/jcamp.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/sequencer.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
