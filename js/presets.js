@@ -31,6 +31,41 @@ function instrumentParams(type) {
   return Object.assign({}, BASE_PARAMS, INSTRUMENTS[type].params);
 }
 
+// Synth presets. The FID is rendered once as a sustained tone at `tune` Hz
+// (main peak isolated to +/- `focus` Hz; focus 0 keeps the whole spectrum),
+// then played at other pitches by changing the playback rate.
+// lb is the ADSR decay rate in Hz (the line broadening from attack peak to sustain level).
+const SYNTH_BASE = {
+  tune: 220, focus: 40, attackMs: 5, lb: 3, sustain: 0.7, releaseMs: 150,
+  detune: 0, filterType: 'lowpass', filterFreq: 4000, filterQ: 0.7, vol: 0.7, pan: 0, octave: 3,
+};
+
+const SYNTHS = {
+  bass:  { label: 'Bass',  color: '#ff7a59', params: { tune: 110, focus: 30, attackMs: 2, lb: 4, sustain: 0.6, releaseMs: 80, filterFreq: 900, filterQ: 1.2, vol: 0.9, octave: 2 } },
+  lead:  { label: 'Lead',  color: '#59c3ff', params: { tune: 440, focus: 60, attackMs: 5, lb: 2, sustain: 0.75, releaseMs: 150, detune: 8, filterFreq: 4500, octave: 4 } },
+  pad:   { label: 'Pad',   color: '#b98cff', params: { tune: 262, focus: 200, attackMs: 300, lb: 0.5, sustain: 0.9, releaseMs: 900, detune: 12, filterFreq: 2500, vol: 0.45, octave: 3 } },
+  pluck: { label: 'Pluck', color: '#7ee0a0', params: { tune: 440, focus: 80, attackMs: 1, lb: 8, sustain: 0, releaseMs: 120, filterFreq: 3000, octave: 4 } },
+  bell:  { label: 'Bell',  color: '#ffd166', params: { tune: 523, focus: 0, attackMs: 1, lb: 2.5, sustain: 0, releaseMs: 400, filterType: 'highpass', filterFreq: 200, vol: 0.5, octave: 4 } },
+};
+
+function synthParams(type) {
+  return Object.assign({}, SYNTH_BASE, SYNTHS[type].params);
+}
+
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+const SCALES = {
+  'Major':            [0, 2, 4, 5, 7, 9, 11],
+  'Minor':            [0, 2, 3, 5, 7, 8, 10],
+  'Dorian':           [0, 2, 3, 5, 7, 9, 10],
+  'Mixolydian':       [0, 2, 4, 5, 7, 9, 10],
+  'Harmonic minor':   [0, 2, 3, 5, 7, 8, 11],
+  'Major pentatonic': [0, 2, 4, 7, 9],
+  'Minor pentatonic': [0, 3, 5, 7, 10],
+  'Blues':            [0, 3, 5, 6, 7, 10],
+  'Chromatic':        [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+};
+
 // Pattern strings: 16 steps, '-' off, 's' soft, 'x' normal, 'X' accent.
 const PATTERN_PRESETS = {
   'Four on the floor': { bpm: 120, swing: 50, tracks: {

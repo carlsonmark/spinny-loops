@@ -46,8 +46,18 @@
     </section>
 
     <section id="keys" class="panel">
-      <h2>Keys</h2>
-      <div id="key-rows"><!-- 2-3 melodic rows, TBD --></div>
+      <div class="keys-head">
+        <h2>Keys</h2>
+        <label>Key <select id="key-root"></select></label>
+        <label>Scale <select id="key-scale"></select></label>
+        <button id="record" class="secondary" title="While playing, notes played on the computer keyboard are recorded into the pattern">● Rec</button>
+        <span class="hint">⌨ row plays with A S D F G H J K L ; (Q–P one octave up), Z / X octave <span id="live-octave">+0</span></span>
+      </div>
+      <div id="key-rows"><!-- built by synth.js --></div>
+      <div class="add-track">
+        <select id="add-synth-type"></select>
+        <button id="add-synth" class="secondary">+ Add synth row</button>
+      </div>
     </section>
   </main>
 
@@ -57,6 +67,7 @@
   <script src="js/audio.js"></script>
   <script src="js/presets.js"></script>
   <script src="js/sequencer.js"></script>
+  <script src="js/synth.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

@@ -103,6 +103,37 @@ input[type=number] { width: 70px; }
 .editor select { padding: 2px 4px; }
 
 .add-track { margin-top: 12px; display: flex; gap: 6px; }
+button:disabled { opacity: 0.4; cursor: default; }
+#record.on { background: #e04848; color: #fff; }
+
+/* keys / piano roll */
+.keys-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+.keys-head h2 { margin: 0; }
+.keys-head label { display: inline-flex; gap: 6px; align-items: center; }
+.keys-head .hint { font-size: 0.85rem; }
+#keys { overflow-x: auto; }
+.synth { margin-bottom: 14px; display: grid; gap: 6px; }
+.synth .editor { grid-column: auto; }
+.octave { display: inline-flex; gap: 4px; align-items: center; font-size: 0.85rem; color: var(--muted); margin-left: 6px; }
+
+.roll {
+  display: grid;
+  grid-template-columns: 44px repeat(16, 28px);
+  column-gap: 3px; row-gap: 1px;
+  user-select: none; touch-action: none;
+}
+.roll-key {
+  grid-column: 1; font-size: 10px; line-height: 14px; color: var(--muted);
+  text-align: right; padding-right: 4px; cursor: pointer;
+}
+.roll-key.root { color: var(--text); font-weight: 700; }
+.cell { background: var(--panel-2); border-radius: 2px; cursor: pointer; }
+.cell.beat { background: #2f3442; }
+.cell.root { background: #333949; }
+.cell[data-step="4"], .cell[data-step="8"], .cell[data-step="12"] { margin-left: 5px; }
+.cell.on { background: var(--c); opacity: 0.75; border-radius: 0; }
+.cell.on.start { opacity: 1; border-radius: 3px 0 0 3px; }
+.cell.playhead { outline: 1px solid #fff; outline-offset: -1px; }
 
 @media (max-width: 700px) {
   .track { grid-template-columns: 1fr; }

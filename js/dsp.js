@@ -76,6 +76,57 @@ function cubicAt(a, x) {
   return p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
 }
 
+// Render a sustainable synth tone from an FID: the (focused) FID is shifted so its main
+// peak sits at p.tune Hz, then divided by its own smoothed envelope so the natural T2*
+// decay is flattened out. The region [loopStart, loopEnd] is crossfaded so it can loop
+// seamlessly for held notes. Returns { data, loopStart, loopEnd } (times in seconds).
+function renderSynthVoice(fid, p, outRate) {
+  const maxLen = Math.min(2.5, (fid.re.length - 2) * fid.dwell);
+  const raw = renderDrum(fid, Object.assign({}, BASE_PARAMS, {
+    start: 0, tune: p.tune, focus: p.focus, sweep: 0, lb: 0, lengthMs: maxLen * 1000, flams: 1,
+  }), outRate);
+
+  // Slow, zero-phase amplitude envelope (rectify, then a 2 Hz one-pole forwards and
+  // backwards). It follows the T2* decay but not the faster beating between
+  // neighbouring lines (multiplets), which is kept as part of the sound.
+  const a = 1 - Math.exp((-2 * Math.PI * 2) / outRate);
+  const env = new Float32Array(raw.length);
+  let e = 0;
+  const warm = Math.min(raw.length, Math.floor(outRate * 0.1));
+  for (let i = 0; i < warm; i++) e += Math.abs(raw[i]) / warm;
+  for (let i = 0; i < raw.length; i++) { e += a * (Math.abs(raw[i]) - e); env[i] = e; }
+  for (let i = raw.length - 1; i >= 0; i--) { e += a * (env[i] - e); env[i] = e; }
+  let peak = 0;
+  for (let i = 0; i < raw.length; i++) peak = Math.max(peak, env[i]);
+
+  // Stop where the signal sinks to 10% of its peak (beyond that it's mostly noise).
+  let len = raw.length;
+  for (let i = 0; i < raw.length; i++) {
+    if (env[i] < peak * 0.1) { len = i; break; }
+  }
+  len = Math.max(Math.floor(outRate * 0.6), len);
+
+  const floor = peak * 0.05;
+  const data = new Float32Array(len);
+  for (let i = 0; i < len; i++) data[i] = raw[i] / Math.max(env[i], floor);
+
+  // Crossfade the end of the loop into the material just before its start.
+  const loopStart = Math.floor(len * 0.3);
+  const loopEnd = len - 1;
+  const xf = Math.min(Math.floor(outRate * 0.08), loopStart);
+  for (let k = 0; k < xf; k++) {
+    const w = k / xf;
+    const i = loopEnd - xf + k;
+    data[i] = data[i] * Math.cos(w * Math.PI / 2) + data[loopStart - xf + k] * Math.sin(w * Math.PI / 2);
+  }
+
+  // Normalize on the sustained part; soft-limit any leftover spike in the first moments.
+  let m = 0;
+  for (let i = Math.floor(outRate * 0.03); i < len; i++) m = Math.max(m, Math.abs(data[i]));
+  if (m > 0) for (let i = 0; i < len; i++) data[i] = Math.tanh((data[i] * 0.8) / m);
+  return { data, loopStart: loopStart / outRate, loopEnd: loopEnd / outRate };
+}
+
 // Render one drum hit from an FID. Steps, all NMR-flavoured:
 //  1. read the complex FID from `start` (fraction of its length), resampled to `outRate`
 //  2. frequency-shift it so the main peak lands on `tune` Hz, plus a decaying pitch sweep

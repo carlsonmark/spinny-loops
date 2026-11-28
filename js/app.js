@@ -54,3 +54,5 @@ dropzone.addEventListener('drop', (e) => {
 });
 
 initSequencer();
+initKeys();
+renderDrums();

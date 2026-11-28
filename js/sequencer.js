@@ -1,4 +1,4 @@
-// Drum step sequencer: tracks, patterns A-D, scheduler, and the grid UI.
+﻿// Drum step sequencer: tracks, patterns A-D, scheduler, and the grid UI.
 
 const STEPS = 16;
 const PATTERN_COUNT = 4;
@@ -32,8 +32,10 @@ const seq = {
   chain: false,
   current: 0,                // pattern being edited / played
   queued: null,              // pattern to switch to at the end of the bar
-  tracks: [],
-  patterns: Array.from({ length: PATTERN_COUNT }, () => ({})),   // trackId -> velocity array
+  tracks: [],                // drum tracks
+  synths: [],                // synth rows (see synth.js)
+  // Per pattern: drum trackId -> velocity array, 's' + synthId -> [{ step, note, len }]
+  patterns: Array.from({ length: PATTERN_COUNT }, () => ({})),
   playing: false,
   step: 0,
   nextTime: 0,
@@ -119,7 +121,7 @@ function stepsFor(patternIndex, t) {
 }
 
 function patternIsEmpty(i) {
-  return Object.values(seq.patterns[i]).every((steps) => steps.every((v) => v === 0));
+  return seq.tracks.every((t) => !(seq.patterns[i][t.id] || []).some((v) => v)) && synthPatternEmpty(i);
 }
 
 // ---------- transport / scheduler ----------
@@ -144,7 +146,7 @@ function stop() {
   clearInterval(seq.timer);
   seq.visualQueue = [];
   if (seq.queued !== null) { seq.current = seq.queued; seq.queued = null; }
-  document.querySelectorAll('.step.playhead').forEach((e) => e.classList.remove('playhead'));
+  document.querySelectorAll('.playhead').forEach((e) => e.classList.remove('playhead'));
   renderDrums(seq.current);
 }
 
@@ -158,6 +160,7 @@ function tick() {
       const v = stepsFor(seq.current, t)[seq.step];
       if (v) triggerTrack(t, when, VELOCITY[v]);
     }
+    scheduleSynthStep(seq.current, seq.step, when, stepDur);
     seq.visualQueue.push({ step: seq.step, pattern: seq.current, time: when });
     seq.nextTime += stepDur;
     seq.step++;
@@ -192,8 +195,8 @@ function drawPlayhead() {
       playedPattern = latest.pattern;
       if (shownPattern !== playedPattern) renderDrums(playedPattern);
     }
-    document.querySelectorAll('.step.playhead').forEach((el) => el.classList.remove('playhead'));
-    document.querySelectorAll(`.step[data-step="${latest.step}"]`).forEach((el) => el.classList.add('playhead'));
+    document.querySelectorAll('.playhead').forEach((e) => e.classList.remove('playhead'));
+    document.querySelectorAll(`.step[data-step="${latest.step}"], .cell[data-step="${latest.step}"]`).forEach((e) => e.classList.add('playhead'));
   }
   requestAnimationFrame(drawPlayhead);
 }
@@ -228,10 +231,13 @@ function clearPattern() {
 
 function serialize() {
   return {
-    app: 'spinny-loops', version: 1,
+    app: 'spinny-loops', version: 2,
     bpm: seq.bpm, swing: seq.swing, chain: seq.chain,
+    root: keys.root, scale: keys.scale,
     tracks: seq.tracks.map((t) => ({ type: t.type, sampleName: t.sampleName, params: t.params, muted: t.muted })),
+    synths: seq.synths.map((t) => ({ type: t.type, sampleName: t.sampleName, params: t.params, muted: t.muted })),
     patterns: seq.patterns.map((p) => seq.tracks.map((t) => (p[t.id] || new Array(STEPS).fill(0)).slice())),
+    synthPatterns: seq.patterns.map((p) => seq.synths.map((t) => (p['s' + t.id] || []).map((n) => ({ step: n.step, note: n.note, len: n.len })))),
   };
 }
 
@@ -239,7 +245,12 @@ function deserialize(data) {
   if (data.app !== 'spinny-loops') throw new Error('Not a Spinny Loops pattern file');
   if (seq.playing) stop();
   for (const t of [...seq.tracks]) removeTrack(t);
+  for (const t of [...seq.synths]) removeSynth(t);
   seq.bpm = data.bpm; seq.swing = data.swing; seq.chain = !!data.chain;
+  if (data.root !== undefined) keys.root = data.root;
+  if (data.scale && SCALES[data.scale]) keys.scale = data.scale;
+  document.getElementById('key-root').value = keys.root;
+  document.getElementById('key-scale').value = keys.scale;
   seq.current = 0; seq.queued = null;
   seq.patterns = Array.from({ length: PATTERN_COUNT }, () => ({}));
   data.tracks.forEach((d, idx) => {
@@ -250,7 +261,17 @@ function deserialize(data) {
     renderTrack(t);
     data.patterns.forEach((p, pi) => { if (p[idx]) seq.patterns[pi][t.id] = p[idx].slice(0, STEPS); });
   });
-  const missing = [...new Set(seq.tracks.filter((t) => t.sampleName && !trackSample(t)).map((t) => t.sampleName))];
+  (data.synths || []).forEach((d, idx) => {
+    const t = addSynth(d.type);
+    if (!t) return;
+    t.sampleName = d.sampleName;
+    t.params = Object.assign(synthParams(d.type), d.params);
+    t.muted = !!d.muted;
+    applyLiveParams(t);
+    renderSynth(t);
+    (data.synthPatterns || []).forEach((p, pi) => { if (p[idx]) seq.patterns[pi]['s' + t.id] = p[idx].map((n) => Object.assign({}, n)); });
+  });
+  const missing = [...new Set([...seq.tracks, ...seq.synths].filter((t) => t.sampleName && !trackSample(t)).map((t) => t.sampleName))];
   renderTransport();
   renderDrums(0);
   if (missing.length) alert('Load these FID files to hear all tracks:\n' + missing.join('\n'));
@@ -261,6 +282,10 @@ function onSamplesChanged() {
   for (const t of seq.tracks) {
     if (!t.sampleName && samples[0]) t.sampleName = samples[0].name;
     if (!t.buffer) renderTrack(t);
+  }
+  for (const t of seq.synths) {
+    if (!t.sampleName && samples[0]) t.sampleName = samples[0].name;
+    if (!t.voice) renderSynth(t);
   }
   renderDrums();
 }
@@ -286,9 +311,8 @@ function renderTransport() {
   document.getElementById('play').textContent = seq.playing ? 'Stop' : 'Play';
 }
 
-function renderDrums(patternIndex) {
-  const shown = patternIndex !== undefined ? patternIndex : (shownPattern >= 0 ? shownPattern : seq.current);
-  shownPattern = shown;
+function updatePatternButtons(shown) {
+  if (shown === undefined) shown = shownPattern >= 0 ? shownPattern : seq.current;
   const bar = document.getElementById('pattern-buttons');
   bar.innerHTML = '';
   PATTERN_NAMES.forEach((name, i) => {
@@ -298,6 +322,13 @@ function renderDrums(patternIndex) {
     if (patternIsEmpty(i)) cls.push('empty');
     bar.append(el('button', { class: cls.join(' '), onclick: () => selectPattern(i) }, name));
   });
+}
+
+// Redraws the pattern buttons, drum grid and synth rows for one pattern.
+function renderDrums(patternIndex) {
+  const shown = patternIndex !== undefined ? patternIndex : (shownPattern >= 0 ? shownPattern : seq.current);
+  shownPattern = shown;
+  updatePatternButtons(shown);
 
   const grid = document.getElementById('drum-grid');
   grid.innerHTML = '';
@@ -305,34 +336,39 @@ function renderDrums(patternIndex) {
     grid.append(el('p', { class: 'hint' }, 'No tracks yet. Add one below, or pick a preset pattern.'));
   }
   for (const t of seq.tracks) grid.append(renderTrackRow(t, shown));
+  renderKeys(shown);
+}
+
+function sampleSelect(t, onChange) {
+  const sel = el('select', { class: 'sample-select', title: 'FID used by this track',
+    onchange: (e) => { t.sampleName = e.target.value || null; onChange(); } });
+  if (!samples.length) sel.append(el('option', { value: '' }, 'load an FID…'));
+  for (const s of samples) {
+    const o = el('option', { value: s.name }, s.name);
+    if (s.name === t.sampleName) o.selected = true;
+    sel.append(o);
+  }
+  if (t.sampleName && !trackSample(t)) {
+    sel.prepend(el('option', { value: t.sampleName, selected: '' }, '⚠ ' + t.sampleName));
+  }
+  return sel;
 }
 
 function renderTrackRow(t, patternIndex) {
   const inst = INSTRUMENTS[t.type];
   const row = el('div', { class: 'track' });
-
-  const sampleSel = el('select', { class: 'sample-select', title: 'FID used by this track',
-    onchange: (e) => { t.sampleName = e.target.value || null; renderTrack(t); } });
-  if (!samples.length) sampleSel.append(el('option', { value: '' }, 'load an FID…'));
-  for (const s of samples) {
-    const o = el('option', { value: s.name }, s.name);
-    if (s.name === t.sampleName) o.selected = true;
-    sampleSel.append(o);
-  }
-  if (t.sampleName && !trackSample(t)) {
-    sampleSel.prepend(el('option', { value: t.sampleName, selected: '' }, '⚠ ' + t.sampleName));
-  }
+  const rerender = () => renderDrums(patternIndex);
 
   const head = el('div', { class: 'track-head' },
     el('span', { class: 'track-label', style: `border-color:${inst.color}`, title: 'Click to audition',
       onclick: () => { getAudioContext().resume(); triggerTrack(t, 0, VELOCITY[3]); } }, inst.label),
-    sampleSel,
+    sampleSelect(t, () => renderTrack(t)),
     el('button', { class: 'small' + (t.muted ? ' on' : ''), title: 'Mute',
-      onclick: () => { t.muted = !t.muted; applyLiveParams(t); renderDrums(patternIndex); } }, 'M'),
+      onclick: () => { t.muted = !t.muted; applyLiveParams(t); rerender(); } }, 'M'),
     el('button', { class: 'small' + (t.open ? ' on' : ''), title: 'Edit sound',
-      onclick: () => { t.open = !t.open; renderDrums(patternIndex); } }, '⚙'),
+      onclick: () => { t.open = !t.open; rerender(); } }, '⚙'),
     el('button', { class: 'small', title: 'Remove track',
-      onclick: () => { removeTrack(t); renderDrums(patternIndex); } }, '×'));
+      onclick: () => { removeTrack(t); rerender(); } }, '×'));
 
   const steps = stepsFor(patternIndex, t);
   const stepBox = el('div', { class: 'steps' });
@@ -340,20 +376,35 @@ function renderTrackRow(t, patternIndex) {
     const b = el('button', { class: `step v${v}` + (i % 4 === 0 ? ' beat' : ''), 'data-step': i,
       style: `--c:${inst.color}`, title: 'Click: off → normal → accent → soft',
       onclick: () => { steps[i] = VELOCITY_NEXT[steps[i]]; b.className = `step v${steps[i]}` + (i % 4 === 0 ? ' beat' : '');
-        document.querySelectorAll('.pattern-btn')[patternIndex].classList.toggle('empty', patternIsEmpty(patternIndex)); } });
+        updatePatternButtons(patternIndex); } });
     stepBox.append(b);
   });
 
   row.append(head, stepBox);
-  if (t.open) row.append(renderEditor(t));
+  if (t.open) {
+    row.append(renderParamEditor(t, PARAM_DEFS, INSTRUMENTS,
+      (type) => { setTrackType(t, type); rerender(); }, () => renderTrack(t)));
+  }
   return row;
 }
 
-function renderEditor(t) {
+function audition(t) {
+  getAudioContext().resume();
+  if (t.kind === 'synth') {
+    const h = noteOn(t, rollNotes(t)[0] + 12, 0);
+    if (h) h.release(getAudioContext().currentTime + 0.6);
+  } else {
+    triggerTrack(t, 0, VELOCITY[3]);
+  }
+}
+
+// Sound editor shared by drum tracks and synth rows. `onType` applies a new preset,
+// `rerenderSound` rebuilds the track's buffer after a `rerender` param changes.
+function renderParamEditor(t, defs, presets, onType, rerenderSound) {
   const box = el('div', { class: 'editor' });
 
-  const typeSel = el('select', { onchange: (e) => { setTrackType(t, e.target.value); renderDrums(); } });
-  for (const [key, inst] of Object.entries(INSTRUMENTS)) {
+  const typeSel = el('select', { onchange: (e) => onType(e.target.value) });
+  for (const [key, inst] of Object.entries(presets)) {
     const o = el('option', { value: key }, inst.label);
     if (key === t.type) o.selected = true;
     typeSel.append(o);
@@ -372,10 +423,10 @@ function renderEditor(t) {
   const scheduleRender = () => {
     if (pending) return;
     pending = true;
-    requestAnimationFrame(() => { pending = false; renderTrack(t); });
+    requestAnimationFrame(() => { pending = false; rerenderSound(); });
   };
 
-  for (const d of PARAM_DEFS) {
+  for (const d of defs) {
     const toSlider = (v) => (d.log ? Math.log(v) : v);
     const fromSlider = (s) => (d.log ? Math.exp(s) : s);
     const val = el('span', { class: 'val' }, d.fmt(t.params[d.key]));
@@ -389,7 +440,7 @@ function renderEditor(t) {
         val.textContent = d.fmt(v);
         if (d.rerender) scheduleRender(); else applyLiveParams(t);
       },
-      onchange: () => { if (d.rerender) triggerTrack(t, 0, VELOCITY[3]); },
+      onchange: () => audition(t),
     });
     box.append(el('label', {}, el('span', {}, d.label), input, val));
   }
@@ -450,5 +501,5 @@ function initSequencer() {
   document.addEventListener('keyup', (e) => { if (spaceIsOurs(e)) e.preventDefault(); });
 
   renderTransport();
-  renderDrums();
 }
+
