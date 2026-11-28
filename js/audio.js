@@ -7,22 +7,35 @@ function getAudioContext() {
   return audioCtx;
 }
 
-// The FID is used at its native rate (1 / dwell time); Web Audio resamples on playback.
+// The FID's native rate (1 / dwell time) varies per file, and browsers only guarantee
+// AudioBuffer rates of 8-96 kHz, so we resample to the audio device rate ourselves.
 // Real channel -> left, imaginary channel -> right (mono if there is no imaginary data).
 function fidToBuffer(fid) {
   const ctx = getAudioContext();
-  const rate = Math.min(768000, Math.max(3000, Math.round(fid.sampleRate)));
   const chans = fid.im ? [fid.re, fid.im] : [fid.re];
   let peak = 0;
   for (const c of chans) for (let i = 0; i < c.length; i++) peak = Math.max(peak, Math.abs(c[i]));
   const gain = peak > 0 ? 0.9 / peak : 1;
 
-  const buffer = ctx.createBuffer(chans.length, fid.re.length, rate);
-  chans.forEach((c, ch) => {
-    const out = buffer.getChannelData(ch);
-    for (let i = 0; i < c.length; i++) out[i] = c[i] * gain;
-  });
+  const ratio = fid.sampleRate / ctx.sampleRate;   // input samples per output sample
+  const outLen = Math.max(1, Math.floor((fid.re.length - 1) / ratio));
+  const buffer = ctx.createBuffer(chans.length, outLen, ctx.sampleRate);
+  chans.forEach((c, ch) => resampleCubic(c, buffer.getChannelData(ch), ratio, gain));
   return buffer;
+}
+
+// Catmull-Rom cubic interpolation. Fine for upsampling; when downsampling
+// (dwell time shorter than the device period) it may alias slightly.
+function resampleCubic(input, out, ratio, gain) {
+  const n = input.length;
+  const at = (i) => input[i < 0 ? 0 : i >= n ? n - 1 : i];
+  for (let j = 0; j < out.length; j++) {
+    const x = j * ratio;
+    const i = Math.floor(x);
+    const t = x - i;
+    const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2);
+    out[j] = gain * (p1 + 0.5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0))));
+  }
 }
 
 function playBuffer(buffer, when) {
