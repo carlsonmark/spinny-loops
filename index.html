@@ -24,13 +24,25 @@
     </section>
 
     <section id="transport" class="panel">
-      <button id="play">Play</button>
-      <label>BPM <input type="number" id="bpm" value="120" min="40" max="240"></label>
+      <button id="play" title="Space">Play</button>
+      <label>BPM <input type="number" id="bpm" value="120" min="30" max="300"></label>
+      <label>Swing <input type="range" id="swing" min="50" max="75" step="1" value="50"> <span id="swing-val">50%</span></label>
+      <span class="group">Pattern <span id="pattern-buttons"></span></span>
+      <label title="Play all non-empty patterns in order"><input type="checkbox" id="chain"> Chain</label>
+      <select id="preset-pattern"><option value="">Preset pattern…</option></select>
+      <button id="clear" class="secondary">Clear</button>
+      <button id="save" class="secondary">Save</button>
+      <button id="load" class="secondary">Load</button>
+      <input type="file" id="load-input" accept=".json" hidden>
     </section>
 
     <section id="drums" class="panel">
       <h2>Drums</h2>
       <div id="drum-grid"><!-- built by sequencer.js --></div>
+      <div class="add-track">
+        <select id="add-track-type"></select>
+        <button id="add-track" class="secondary">+ Add track</button>
+      </div>
     </section>
 
     <section id="keys" class="panel">
@@ -41,7 +53,9 @@
 
   <!-- Plain classic scripts (no modules) so index.html also works when double-clicked. -->
   <script src="js/jcamp.js"></script>
+  <script src="js/dsp.js"></script>
   <script src="js/audio.js"></script>
+  <script src="js/presets.js"></script>
   <script src="js/sequencer.js"></script>
   <script src="js/app.js"></script>
 </body>

@@ -1,21 +1,28 @@
-// Wires the UI together.
+// Loads FID files and wires the UI together.
 
 const samples = [];
 
-function addFiles(fileList) {
+function uniqueName(name) {
+  let n = name, k = 2;
+  while (samples.some((s) => s.name === n)) n = `${name} (${k++})`;
+  return n;
+}
+
+async function addFiles(fileList) {
   for (const file of fileList) {
-    file.text().then((text) => {
-      try {
-        const fid = parseJcampFid(text, file.name);
-        fid.buffer = fidToBuffer(fid);
-        samples.push(fid);
-        renderSampleList();
-      } catch (err) {
-        console.error(file.name, err);
-        alert(file.name + ': ' + err.message);
-      }
-    });
+    try {
+      const fid = parseJcampFid(await file.text(), file.name);
+      fid.name = uniqueName(fid.name);
+      analyzeFid(fid);
+      fid.buffer = fidToBuffer(fid);
+      samples.push(fid);
+    } catch (err) {
+      console.error(file.name, err);
+      alert(file.name + ': ' + err.message);
+    }
   }
+  renderSampleList();
+  onSamplesChanged();
 }
 
 function renderSampleList() {
@@ -24,11 +31,13 @@ function renderSampleList() {
   for (const s of samples) {
     const li = document.createElement('li');
     const btn = document.createElement('button');
+    btn.className = 'small';
     btn.textContent = '▶';
+    btn.title = 'Play the raw FID';
     btn.addEventListener('click', () => playBuffer(s.buffer));
     const info = document.createElement('span');
     info.textContent = ` ${s.name} (${s.re.length} pts, ${Math.round(s.sampleRate)} Hz, ` +
-      `${(s.re.length / s.sampleRate).toFixed(2)} s${s.im ? ', stereo' : ''})`;
+      `${(s.re.length / s.sampleRate).toFixed(2)} s${s.im ? ', stereo' : ''}, main peak ${Math.round(s.peakHz)} Hz)`;
     li.append(btn, info);
     list.appendChild(li);
   }
@@ -43,3 +52,5 @@ dropzone.addEventListener('drop', (e) => {
   dropzone.classList.remove('over');
   addFiles(e.dataTransfer.files);
 });
+
+initSequencer();
