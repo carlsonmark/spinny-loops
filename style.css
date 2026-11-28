@@ -40,7 +40,22 @@ h2 { margin: 0 0 12px; font-size: 1.1rem; }
 .dropzone.over { border-color: var(--accent); }
 .dropzone small { display: block; color: var(--muted); margin-top: 6px; }
 #sample-list { list-style: none; padding: 0; margin: 12px 0 0; }
-#sample-list li { margin: 4px 0; }
+#sample-list li { margin: 8px 0; }
+.sample-head { display: flex; gap: 8px; align-items: center; }
+.sample-info { font-size: 0.9rem; }
+.fid-spectrum { display: block; width: 100%; height: 70px; margin-top: 4px; background: var(--panel-2); border-radius: 4px; }
+.demo-line { margin: 10px 0 0; }
+
+#live-spectrum { flex-basis: 100%; width: 100%; height: 60px; background: var(--panel-2); border-radius: 4px; }
+#export-loops { width: 50px; }
+
+#how summary { cursor: pointer; list-style: none; }
+#how summary::-webkit-details-marker { display: none; }
+#how summary h2 { display: inline; }
+#how summary h2::before { content: '▸ '; color: var(--accent); }
+#how[open] summary h2::before { content: '▾ '; }
+#how li { margin: 6px 0; line-height: 1.45; }
+#how p { line-height: 1.5; }
 
 button, select, input[type=number] {
   font: inherit;

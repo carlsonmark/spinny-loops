@@ -20,6 +20,8 @@
         Drop JCAMP-DX FID files here, or click to choose.
         <small>Files are read locally in your browser and never uploaded.</small>
       </label>
+      <p class="demo-line">No NMR files at hand? <button id="demo" class="secondary">Load demo FID</button>
+        <span class="hint">(computer-generated, ethanol-like)</span></p>
       <ul id="sample-list"></ul>
     </section>
 
@@ -34,6 +36,12 @@
       <button id="save" class="secondary">Save</button>
       <button id="load" class="secondary">Load</button>
       <input type="file" id="load-input" accept=".json" hidden>
+      <span class="group">
+        <button id="export" class="secondary" title="Renders the shown pattern (or the chain) to a WAV file">Export WAV</button>
+        × <input type="number" id="export-loops" value="2" min="1" max="16" title="Number of loops">
+      </span>
+      <button id="reset" class="secondary" title="Remove all tracks and patterns">Reset</button>
+      <canvas id="live-spectrum" title="Output spectrum"></canvas>
     </section>
 
     <section id="drums" class="panel">
@@ -59,6 +67,27 @@
         <button id="add-synth" class="secondary">+ Add synth row</button>
       </div>
     </section>
+
+    <details id="how" class="panel">
+      <summary><h2>How it works</h2></summary>
+      <p>
+        An NMR spectrometer records a <b>free induction decay</b> (FID): after a radio-frequency pulse,
+        the nuclear spins precess and induce a signal that is a sum of decaying sine waves, one per
+        peak in the spectrum. Each peak's frequency is its offset from the spectrometer's carrier, often a few
+        hundred to a few thousand Hz, which happens to be audible. So an FID is already a sound.
+        Spinny Loops never uses ordinary audio samples, only FIDs and normal NMR processing:
+      </p>
+      <ul>
+        <li><b>Playback rate.</b> The FID is played at 1 / dwell time samples per second, so ▶ on a sample is the raw signal (real part left, imaginary right).</li>
+        <li><b>Frequency shift (Tune).</b> Multiplying the complex FID by e<sup>iωt</sup> moves every peak, as if the carrier were changed. Each instrument places the FID's strongest peak at its own pitch, e.g. 50 Hz for a kick.</li>
+        <li><b>Focus.</b> The main peak is moved to 0 Hz and low-pass filtered, which keeps just that peak and its multiplet. This gives clean tones for kicks, toms and synths. Set it to "off" to keep the whole spectrum, which gives a bell-like cluster.</li>
+        <li><b>Decay (LB).</b> Exponential line broadening, exactly as in processing: multiplying by e<sup>−π·LB·t</sup>. A big LB gives a short, clicky hit, and a small LB gives a long ring.</li>
+        <li><b>Start.</b> Late in the FID the signal has decayed and mostly noise is left. Snares, hats, claps and cymbals read from there and shift that noise up in frequency.</li>
+        <li><b>Pitch sweep.</b> A frequency shift that changes during the hit, for the "boom" of kicks and toms.</li>
+        <li><b>Synth notes.</b> The focused peak's T2* decay is divided out, so the tone can be held and looped. Notes are then played at different pitches by changing the playback rate, and shaped by an attack/decay/sustain/release envelope. Beating between multiplet lines is kept, which is why notes waver slightly.</li>
+      </ul>
+      <p class="hint">The small plot next to each loaded FID is its magnitude spectrum (1 Hz line broadening, high ppm on the left).</p>
+    </details>
   </main>
 
   <!-- Plain classic scripts (no modules) so index.html also works when double-clicked. -->
@@ -68,6 +97,9 @@
   <script src="js/presets.js"></script>
   <script src="js/sequencer.js"></script>
   <script src="js/synth.js"></script>
+  <script src="js/spectrum.js"></script>
+  <script src="js/export.js"></script>
+  <script src="js/demo.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

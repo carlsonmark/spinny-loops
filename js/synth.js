@@ -121,9 +121,9 @@ function synthNotes(patternIndex, t) {
 }
 
 // Start a note; returns a handle whose release(time) ends it.
-function noteOn(t, midi, when, velocity) {
+function noteOn(t, midi, when, velocity, out) {
   if (!t.voice || t.muted) return null;
-  const ctx = getAudioContext();
+  const { ctx, dest } = outputFor(t, out);
   const p = t.params;
   const start = Math.max(when, ctx.currentTime);
   const g = ctx.createGain();
@@ -133,7 +133,7 @@ function noteOn(t, midi, when, velocity) {
   g.gain.setValueAtTime(0, start);
   g.gain.linearRampToValueAtTime(peak, start + attack);
   g.gain.setTargetAtTime(peak * p.sustain, start + attack, 1 / (Math.PI * p.lb));
-  g.connect(t.filter);
+  g.connect(dest);
 
   const sources = detunes.map((cents) => {
     const src = ctx.createBufferSource();
@@ -159,11 +159,11 @@ function noteOn(t, midi, when, velocity) {
 }
 
 // Called by the drum scheduler for every step.
-function scheduleSynthStep(patternIndex, step, when, stepDur) {
+function scheduleSynthStep(patternIndex, step, when, stepDur, out) {
   for (const t of seq.synths) {
     for (const n of synthNotes(patternIndex, t)) {
       if (n.step !== step) continue;
-      const h = noteOn(t, n.note, when);
+      const h = noteOn(t, n.note, when, undefined, out);
       if (h) h.release(when + n.len * stepDur - 0.002);
     }
   }

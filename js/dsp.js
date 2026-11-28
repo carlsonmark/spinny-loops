@@ -10,6 +10,28 @@ function analyzeFid(fid) {
   fid.peakHz = findPeakHz(fid);
 }
 
+// Magnitude spectrum for display: `bins` values from -sampleRate/2 to +sampleRate/2,
+// with 1 Hz line broadening; each bin keeps the max of the FFT points it covers.
+function displaySpectrum(fid, bins) {
+  let size = 1;
+  while (size < fid.re.length && size < 65536) size <<= 1;
+  const re = new Float64Array(size), im = new Float64Array(size);
+  const len = Math.min(size, fid.re.length);
+  for (let i = 0; i < len; i++) {
+    const w = Math.exp(-Math.PI * i * fid.dwell);
+    re[i] = (fid.re[i] - fid.dcRe) * w;
+    im[i] = fid.im ? (fid.im[i] - fid.dcIm) * w : 0;
+  }
+  fft(re, im);
+  const out = new Float32Array(bins);
+  for (let k = 0; k < size; k++) {
+    const shifted = (k + size / 2) % size;                 // put negative frequencies first
+    const b = Math.floor((shifted * bins) / size);
+    out[b] = Math.max(out[b], Math.hypot(re[k], im[k]));
+  }
+  return out;
+}
+
 function mean(a, from, to) {
   let s = 0;
   for (let i = from; i < to; i++) s += a[i];

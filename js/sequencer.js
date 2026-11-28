@@ -86,14 +86,22 @@ function renderTrack(t) {
   t.buffer.getChannelData(0).set(data);
 }
 
-function applyLiveParams(t) {
+// Applies filter/volume/pan to a track's node chain (its live one by default,
+// or a copy built for WAV export).
+function applyLiveParams(t, nodes) {
+  const n = nodes || t;
   const p = t.params;
   const bypass = p.filterType === 'none';
-  t.filter.type = bypass ? 'allpass' : p.filterType;
-  t.filter.frequency.value = p.filterFreq;
-  t.filter.Q.value = bypass ? 0.0001 : p.filterQ;
-  t.gain.gain.value = t.muted ? 0 : p.vol;
-  t.panner.pan.value = p.pan;
+  n.filter.type = bypass ? 'allpass' : p.filterType;
+  n.filter.frequency.value = p.filterFreq;
+  n.filter.Q.value = bypass ? 0.0001 : p.filterQ;
+  n.gain.gain.value = t.muted ? 0 : p.vol;
+  n.panner.pan.value = p.pan;
+}
+
+// `out` (optional) redirects playback to another context: { ctx, inputs: Map(track -> filter node) }.
+function outputFor(t, out) {
+  return out ? { ctx: out.ctx, dest: out.inputs.get(t) } : { ctx: getAudioContext(), dest: t.filter };
 }
 
 function setTrackType(t, type) {
@@ -103,15 +111,28 @@ function setTrackType(t, type) {
   renderTrack(t);
 }
 
-function triggerTrack(t, when, velocity) {
+function triggerTrack(t, when, velocity, out) {
   if (!t.buffer || t.muted) return;
-  const ctx = getAudioContext();
+  const { ctx, dest } = outputFor(t, out);
   const src = ctx.createBufferSource();
   src.buffer = t.buffer;
   const g = ctx.createGain();
   g.gain.value = velocity;
-  src.connect(g).connect(t.filter);
+  src.connect(g).connect(dest);
   src.start(when);
+}
+
+// Schedules everything (drums and synth notes) on one step of a pattern.
+function scheduleStep(patternIndex, step, when, stepDur, out) {
+  for (const t of seq.tracks) {
+    const v = stepsFor(patternIndex, t)[step];
+    if (v) triggerTrack(t, when, VELOCITY[v], out);
+  }
+  scheduleSynthStep(patternIndex, step, when, stepDur, out);
+}
+
+function swingDelay(step, stepDur) {
+  return step % 2 === 1 ? ((seq.swing - 50) / 50) * stepDur : 0;
 }
 
 function stepsFor(patternIndex, t) {
@@ -154,13 +175,8 @@ function tick() {
   const ctx = getAudioContext();
   const stepDur = 60 / seq.bpm / 4;
   while (seq.nextTime < ctx.currentTime + LOOKAHEAD) {
-    const swingDelay = seq.step % 2 === 1 ? ((seq.swing - 50) / 50) * stepDur : 0;
-    const when = seq.nextTime + swingDelay;
-    for (const t of seq.tracks) {
-      const v = stepsFor(seq.current, t)[seq.step];
-      if (v) triggerTrack(t, when, VELOCITY[v]);
-    }
-    scheduleSynthStep(seq.current, seq.step, when, stepDur);
+    const when = seq.nextTime + swingDelay(seq.step, stepDur);
+    scheduleStep(seq.current, seq.step, when, stepDur);
     seq.visualQueue.push({ step: seq.step, pattern: seq.current, time: when });
     seq.nextTime += stepDur;
     seq.step++;
@@ -241,7 +257,7 @@ function serialize() {
   };
 }
 
-function deserialize(data) {
+function deserialize(data, quiet) {
   if (data.app !== 'spinny-loops') throw new Error('Not a Spinny Loops pattern file');
   if (seq.playing) stop();
   for (const t of [...seq.tracks]) removeTrack(t);
@@ -261,6 +277,7 @@ function deserialize(data) {
     renderTrack(t);
     data.patterns.forEach((p, pi) => { if (p[idx]) seq.patterns[pi][t.id] = p[idx].slice(0, STEPS); });
   });
+  keys.armed = null;
   (data.synths || []).forEach((d, idx) => {
     const t = addSynth(d.type);
     if (!t) return;
@@ -274,7 +291,7 @@ function deserialize(data) {
   const missing = [...new Set([...seq.tracks, ...seq.synths].filter((t) => t.sampleName && !trackSample(t)).map((t) => t.sampleName))];
   renderTransport();
   renderDrums(0);
-  if (missing.length) alert('Load these FID files to hear all tracks:\n' + missing.join('\n'));
+  if (missing.length && !quiet) alert('Load these FID files to hear all tracks:\n' + missing.join('\n'));
 }
 
 // Called by app.js when the list of loaded samples changes.

@@ -1,7 +1,7 @@
 // JCAMP-DX time-domain (FID) parser.
 // Supports the NTUPLES layout with (X++(R..R)) and (X++(I..I)) pages in AFFN
 // (plain ASCII numbers), plus a single-channel ##XYDATA=(X++(Y..Y)) fallback.
-// Result: { name, re: Float32Array, im: Float32Array|null, dwell, sampleRate, observeMHz }
+// Result: { name, re: Float32Array, im: Float32Array|null, dwell, sampleRate, observeMHz, centerPpm }
 
 const NUMBER_RE = /[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?/g;
 
@@ -61,6 +61,8 @@ function parseJcampFid(text, fileName) {
     dwell,
     sampleRate: 1 / dwell,
     observeMHz: +header['.OBSERVE FREQUENCY'] || null,
+    // Spectrum centre in ppm, if the file says (used only for the spectrum view's axis).
+    centerPpm: isFinite(parseFloat(header.$O1P)) ? parseFloat(header.$O1P) : null,
   };
 }
 
