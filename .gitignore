@@ -4,3 +4,5 @@
 *.jcamp
 *.fid
 data/
+
+.claude/

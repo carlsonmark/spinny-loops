@@ -7,6 +7,7 @@ function addFiles(fileList) {
     file.text().then((text) => {
       try {
         const fid = parseJcampFid(text, file.name);
+        fid.buffer = fidToBuffer(fid);
         samples.push(fid);
         renderSampleList();
       } catch (err) {
@@ -22,7 +23,13 @@ function renderSampleList() {
   list.innerHTML = '';
   for (const s of samples) {
     const li = document.createElement('li');
-    li.textContent = s.name;
+    const btn = document.createElement('button');
+    btn.textContent = '▶';
+    btn.addEventListener('click', () => playBuffer(s.buffer));
+    const info = document.createElement('span');
+    info.textContent = ` ${s.name} (${s.re.length} pts, ${Math.round(s.sampleRate)} Hz, ` +
+      `${(s.re.length / s.sampleRate).toFixed(2)} s${s.im ? ', stereo' : ''})`;
+    li.append(btn, info);
     list.appendChild(li);
   }
 }
